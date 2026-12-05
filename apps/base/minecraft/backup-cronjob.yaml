@@ -1,0 +1,94 @@
+---
+# Daily backup after disabling automatic world saves and flushing the current
+# state. Saving is re-enabled even if the upload fails; while the upload runs,
+# gameplay changes remain in memory and aren't persisted. Enable GCS object
+# versioning to retain earlier versions of overwritten files.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: minecraft-backup
+  namespace: minecraft
+spec:
+  schedule: "0 4 * * *" # 04:00 daily
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 21600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: minecraft-backup
+          terminationGracePeriodSeconds: 180
+          containers:
+            - name: backup
+              image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.0-slim
+              command:
+                - python3
+                - /scripts/backup.py
+              env:
+                - name: GOOGLE_APPLICATION_CREDENTIALS
+                  value: /var/run/gcp/credential-configuration.json
+                - name: CLOUDSDK_CONFIG
+                  value: /tmp/gcloud
+                - name: HOME
+                  value: /tmp
+                - name: GCS_BUCKET
+                  value: minecraft-bak-near
+                - name: RCON_HOST
+                  value: minecraft-rcon
+                - name: RCON_PORT
+                  value: "25575"
+                - name: RCON_PASSWORD_FILE
+                  value: /var/secrets/rcon/rcon-password
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: gcp-credential-config
+                  mountPath: /var/run/gcp
+                  readOnly: true
+                - name: service-account-token
+                  mountPath: /var/run/service-account
+                  readOnly: true
+                - name: rcon-password
+                  mountPath: /var/secrets/rcon
+                  readOnly: true
+                - name: minecraft-data
+                  mountPath: /data
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 512Mi
+          volumes:
+            - name: script
+              configMap:
+                name: minecraft-backup-script
+            - name: gcp-credential-config
+              configMap:
+                name: minecraft-backup-wif
+            - name: service-account-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: https://iam.googleapis.com/projects/866971661813/locations/global/workloadIdentityPools/k3s-workloads/providers/k3s-oidc
+                      expirationSeconds: 3600
+                      path: token
+            - name: rcon-password
+              secret:
+                secretName: minecraft-rcon
+                items:
+                  - key: rcon-password
+                    path: rcon-password
+            - name: minecraft-data
+              persistentVolumeClaim:
+                claimName: minecraft-data
+            - name: tmp
+              emptyDir: {}

@@ -1,0 +1,152 @@
+# Backup pauses world saving through RCON, flushes current state, then uses
+# gsutil to copy it with GCP credentials from Workload Identity Federation.
+# The bucket's default storage class should be NEARLINE.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minecraft-backup-script
+  namespace: minecraft
+data:
+  backup.py: |
+    import os
+    import signal
+    import socket
+    import struct
+    import subprocess
+
+
+    subprocess.run(
+        [
+            "gcloud",
+            "auth",
+            "login",
+            f"--cred-file={os.environ['GOOGLE_APPLICATION_CREDENTIALS']}",
+            "--quiet",
+        ],
+        check=True,
+    )
+
+
+    class BackupTerminated(Exception):
+        pass
+
+
+    def handle_termination(signum, _frame):
+        raise BackupTerminated(f"Received signal {signum}")
+
+
+    signal.signal(signal.SIGTERM, handle_termination)
+    signal.signal(signal.SIGINT, handle_termination)
+
+
+    class Rcon:
+        def __init__(self, host, port, password):
+            self.socket = socket.create_connection((host, port), timeout=10)
+            self.socket.settimeout(120)
+            self.request_id = 0
+            try:
+                self._send(3, password)
+                while True:
+                    request_id, packet_type, _ = self._receive()
+                    if request_id == -1:
+                        raise RuntimeError("RCON authentication failed")
+                    if request_id == 1 and packet_type == 2:
+                        break
+            except BaseException:
+                self.socket.close()
+                raise
+
+        def _send(self, packet_type, body):
+            self.request_id += 1
+            body = body.encode("utf-8") + b"\x00\x00"
+            payload = struct.pack("<ii", self.request_id, packet_type) + body
+            self.socket.sendall(struct.pack("<i", len(payload)) + payload)
+            return self.request_id
+
+        def _receive(self):
+            header = self._read_exact(4)
+            length = struct.unpack("<i", header)[0]
+            if length < 10 or length > 1024 * 1024:
+                raise RuntimeError(f"Invalid RCON packet length: {length}")
+            packet = self._read_exact(length)
+            request_id, packet_type = struct.unpack("<ii", packet[:8])
+            return request_id, packet_type, packet[8:-2].decode("utf-8", errors="replace")
+
+        def _read_exact(self, size):
+            data = bytearray()
+            while len(data) < size:
+                chunk = self.socket.recv(size - len(data))
+                if not chunk:
+                    raise ConnectionError("RCON connection closed")
+                data.extend(chunk)
+            return bytes(data)
+
+        def command(self, command):
+            request_id = self._send(2, command)
+            while True:
+                response_id, packet_type, response = self._receive()
+                if response_id == -1:
+                    raise RuntimeError("RCON command failed")
+                if response_id == request_id:
+                    if packet_type != 0:
+                        raise RuntimeError(f"Unexpected RCON response type: {packet_type}")
+                    print(f"RCON {command}: {response}", flush=True)
+                    return response
+
+        def close(self):
+            self.socket.close()
+
+
+    def rcon_command(command):
+        with open(os.environ["RCON_PASSWORD_FILE"], encoding="utf-8") as password_file:
+            rcon = Rcon(
+                os.environ["RCON_HOST"],
+                int(os.environ.get("RCON_PORT", "25575")),
+                password_file.read().strip(),
+            )
+        try:
+            rcon.command(command)
+        finally:
+            rcon.close()
+
+
+    def upload():
+        command = [
+            "gsutil",
+            "-m",
+            "rsync",
+            "-r",
+            "/data",
+            f"gs://{os.environ['GCS_BUCKET']}/minecraft",
+        ]
+        process = subprocess.Popen(command, start_new_session=True)
+        try:
+            return_code = process.wait()
+        except BaseException:
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+            raise
+        if return_code:
+            raise subprocess.CalledProcessError(return_code, command)
+
+
+    saves_may_be_disabled = False
+    try:
+        saves_may_be_disabled = True
+        rcon_command("save-off")
+        rcon_command("save-all flush")
+        upload()
+    finally:
+        if saves_may_be_disabled:
+            rcon_command("save-on")
