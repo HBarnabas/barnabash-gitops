@@ -24,7 +24,7 @@ spec:
           terminationGracePeriodSeconds: 180
           containers:
             - name: backup
-              image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.0-slim
+              image: europe-west6-docker.pkg.dev/minecraft-barnabash/minecraft-backup-image/minecraft-backup:latest
               command:
                 - python3
                 - /scripts/backup.py
