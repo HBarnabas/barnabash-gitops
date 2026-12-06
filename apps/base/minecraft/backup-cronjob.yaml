@@ -36,7 +36,7 @@ spec:
                 - name: HOME
                   value: /tmp
                 - name: GCS_BUCKET
-                  value: minecraft-bak-near
+                  value: minecraft-backup-1640170d
                 - name: RCON_HOST
                   value: minecraft-rcon
                 - name: RCON_PORT
