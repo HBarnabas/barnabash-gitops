@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ../base
   - coredns-custom.yaml
+  - image-credential-provider-audience.yaml
