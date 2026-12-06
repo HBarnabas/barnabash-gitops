@@ -114,6 +114,10 @@ data:
         command = [
             "gsutil",
             "-m",
+            "-o",
+            "GSUtil:parallel_process_count=2",
+            "-o",
+            "GSUtil:parallel_thread_count=4",
             "rsync",
             "-r",
             "/data",
