@@ -49,6 +49,134 @@ remains one reconciliation unit for now.
 
 Install locally: `flux`, `kubectl`, `kustomize`, `sops`, `age`.
 
+## GCP Workload Identity Federation
+
+The PC k3s API server currently issues projected ServiceAccount tokens with
+issuer `https://kubernetes.default.svc.cluster.local`. Its JWKS endpoint is
+private, so configure the GCP OIDC provider with an uploaded JWKS; the issuer
+and JWKS do not need to be publicly reachable. This prepares federation only:
+the existing GCP service-account key Secrets are retained. The Minecraft
+backup is configured to test federation; other workloads remain on their keys.
+
+Enable the APIs and create a workload identity pool:
+
+```sh
+PROJECT_ID=org-ops-barnabash-com
+gcloud services enable \
+  iam.googleapis.com cloudresourcemanager.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com \
+  --project="$PROJECT_ID"
+
+gcloud iam workload-identity-pools create k3s \
+  --project="$PROJECT_ID" \
+  --location=global \
+  --display-name="k3s clusters"
+```
+
+Upload the current cluster's JWKS and create the provider. The attribute
+condition limits accepted tokens to namespaces that currently need GCP access;
+later, narrow it further to dedicated Kubernetes ServiceAccounts.
+
+```sh
+JWKS_FILE="$(mktemp)"
+trap 'rm -f "$JWKS_FILE"' EXIT
+kubectl get --raw /openid/v1/jwks > "$JWKS_FILE"
+gcloud iam workload-identity-pools providers create-oidc pc-k3s \
+  --project="$PROJECT_ID" \
+  --location=global \
+  --workload-identity-pool=k3s \
+  --issuer-uri=https://kubernetes.default.svc.cluster.local \
+  --attribute-mapping="google.subject=assertion.sub,attribute.namespace=assertion['kubernetes.io']['namespace'],attribute.service_account=assertion['kubernetes.io']['serviceaccount']['name']" \
+  --attribute-condition="assertion['kubernetes.io']['namespace'] in ['ddns', 'immich', 'minecraft']" \
+  --jwk-json-path="$JWKS_FILE"
+```
+
+The uploaded JWKS is a public verification key, but remove the local copy after
+provider creation. When rotating the k3s ServiceAccount signing key, update the
+provider with a JWKS containing both old and new verification keys; remove the
+old key only after tokens signed by it have expired. Creating this provider
+does not grant any Google Cloud resource access; that requires separate IAM
+bindings. For the Minecraft backup test, grant the GCP service account
+`roles/iam.workloadIdentityUser` for this Kubernetes ServiceAccount identity:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding \
+  minecraft-backup-sa@minecraft-barnabash.iam.gserviceaccount.com \
+  --project=minecraft-barnabash \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principal://iam.googleapis.com/projects/866971661813/locations/global/workloadIdentityPools/k3s-workloads/subject/system:serviceaccount:minecraft:minecraft-backup-sa"
+```
+
+The GCP service account also needs the bucket permissions required for the
+backup. The CronJob projects a token with audience
+`https://iam.googleapis.com/projects/866971661813/locations/global/workloadIdentityPools/k3s-workloads/providers/k3s-oidc`.
+
+For private Artifact Registry image pulls, the cluster's kubelet needs the
+`gcp-wif-credential-provider` executable and its config on each node at
+`/var/lib/rancher/credentialprovider/{bin/,config.yaml}`. This is separate from
+the Pod's WIF token. The plugin requires the canonical provider audience
+`//iam.googleapis.com/projects/866971661813/locations/global/workloadIdentityPools/k3s-workloads/providers/k3s-oidc`;
+if the GCP provider currently has only the custom audience
+`k3s_default_token_audience`, add the canonical audience in its
+`allowed_audiences` as well. The plugin validates the Pod's ServiceAccount
+annotation against this provider audience. On the Minecraft ServiceAccount,
+the plugin's provider annotation points to the provider resource without the
+`//iam.googleapis.com/` prefix. Grant
+`roles/artifactregistry.reader` directly to the federated principal on the
+Artifact Registry repository; no service-account impersonation annotation is
+needed for image pulls.
+
+For a private k3s issuer, the Terraform OIDC provider must set
+`oidc.jwks_json` to the current JWKS; without it, Google tries to fetch the
+cluster's private JWKS URI and STS returns `Error connecting to the given
+credential's issuer`. Refresh the configured JWKS after signing-key rotation.
+If `allowed_audiences` is non-empty, include the canonical audience shown
+above. `k3s_default_token_audience` alone is not the audience used by this
+plugin.
+
+The plugin's v0.1.0 `linux-amd64` release checksum is
+`2dc26fdb30455f19dac693a8943fb7e857db67a290652d819d7d1bf97e7ea8fd`.
+Install the binary and this kubelet config on each eligible k3s node, then
+restart k3s so kubelet loads the provider. On NixOS, manage these files and
+service restart through the node's NixOS configuration rather than relying on
+imperative changes that a rebuild may overwrite.
+
+```yaml
+apiVersion: kubelet.config.k8s.io/v1
+kind: CredentialProviderConfig
+providers:
+  - name: gcp-wif-credential-provider
+    apiVersion: credentialprovider.kubelet.k8s.io/v1
+    matchImages:
+      - "*-docker.pkg.dev"
+    defaultCacheDuration: "50m"
+    tokenAttributes:
+      serviceAccountTokenAudience: "//iam.googleapis.com/projects/866971661813/locations/global/workloadIdentityPools/k3s-workloads/providers/k3s-oidc"
+      cacheType: Token
+      requireServiceAccount: true
+      requiredServiceAccountAnnotationKeys:
+        - gcp-wif-credential-provider.dlouwers.github.io/workload-identity-provider
+      optionalServiceAccountAnnotationKeys:
+        - gcp-wif-credential-provider.dlouwers.github.io/service-account
+```
+
+Verify the release checksum and provenance before installing it; see the
+[plugin's installation guide](https://github.com/dlouwers/gcp-wif-credential-provider/tree/v0.1.0#install)
+and [release assets](https://github.com/dlouwers/gcp-wif-credential-provider/releases/tag/v0.1.0).
+
+No host-level change is required for the OIDC issuer itself: the running API
+server already publishes discovery and JWKS endpoints. If you want to pin the
+issuer explicitly, set the same value under `kube-apiserver-arg` in
+`/etc/rancher/k3s/config.yaml` on the server and restart k3s:
+
+```yaml
+kube-apiserver-arg:
+  - service-account-issuer=https://kubernetes.default.svc.cluster.local
+```
+
+Do not change the issuer after creating the provider. No public DNS, firewall
+rule, or API-server exposure is needed when using the uploaded JWKS method.
+
 ## Bootstrap
 
 1. Create a k3s cluster on the target machine and point
