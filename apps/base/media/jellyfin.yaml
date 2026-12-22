@@ -17,6 +17,7 @@ spec:
         kind: HelmRepository
         name: jellyfin
         namespace: flux-system
+  runtimeClassName: nvidia
   values:
     image:
       repository: lscr.io/linuxserver/jellyfin

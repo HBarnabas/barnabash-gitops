@@ -109,11 +109,14 @@ sudo chown -R 1000:1000 /mnt/hdd/data
 
 The Jellyfin pod requests one `nvidia.com/gpu` device. The K3s node must expose
 that resource through the NVIDIA device plugin and have the NVIDIA container
-runtime configured. Immich machine learning also requests a GPU, so the
-NVIDIA device plugin must have time-slicing enabled for both pods to schedule.
-In Jellyfin, open **Dashboard → Playback → Transcoding**, select **NVIDIA
-NVENC**, and enable the desired hardware decoding options. Confirm a transcode
-is using hardware from the playback dashboard or Jellyfin logs.
+runtime configured. Both GPU workloads use the `nvidia` RuntimeClass to inject
+the host driver libraries and devices; GPU resource scheduling alone is not
+enough. Immich machine learning also requests a GPU, so the NVIDIA device plugin
+must have time-slicing enabled for both pods to schedule. In Jellyfin, open
+**Dashboard → Playback → Transcoding**, select **NVIDIA NVENC**, and enable the
+desired hardware decoding options. The RTX 2080 Super supports H.264 and HEVC
+encoding, but not AV1 encoding. Confirm a transcode is using hardware from the
+playback dashboard or Jellyfin logs.
 
 ## Jellyfin 12 upgrade
 

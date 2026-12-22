@@ -72,6 +72,8 @@ spec:
       enabled: true
       controllers:
         main:
+          pod:
+            runtimeClassName: nvidia
           containers:
             main:
               image:
