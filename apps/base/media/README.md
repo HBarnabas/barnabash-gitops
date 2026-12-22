@@ -105,6 +105,16 @@ sudo chown -R 1000:1000 /mnt/hdd/data
 10. **Import legacy**: in Radarr/Sonarr use *Library Import* / *Manual Import*
    against `/data/torrents/legacy` — files hardlink into `/data/media/*`.
 
+## Jellyfin NVIDIA transcoding
+
+The Jellyfin pod requests one `nvidia.com/gpu` device. The K3s node must expose
+that resource through the NVIDIA device plugin and have the NVIDIA container
+runtime configured. Immich machine learning also requests a GPU, so the
+NVIDIA device plugin must have time-slicing enabled for both pods to schedule.
+In Jellyfin, open **Dashboard → Playback → Transcoding**, select **NVIDIA
+NVENC**, and enable the desired hardware decoding options. Confirm a transcode
+is using hardware from the playback dashboard or Jellyfin logs.
+
 ## Jellyfin 12 upgrade
 
 The Jellyfin chart now defaults to server 12.4. Before its first start, back up

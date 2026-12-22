@@ -31,7 +31,7 @@ spec:
                     key: password
               # Enable machine learning together with machine-learning.enabled
               # below to get smart search and face recognition.
-              IMMICH_MACHINE_LEARNING_ENABLED: "false"
+              IMMICH_MACHINE_LEARNING_ENABLED: "true"
 
     immich:
       persistence:
@@ -68,6 +68,15 @@ spec:
                   service:
                     identifier: main
 
-    # Off for now. Enable later once the basics work.
     machine-learning:
-      enabled: false
+      enabled: true
+      controllers:
+        main:
+          containers:
+            main:
+              image:
+                # The CUDA variant is required for NVIDIA GPU acceleration.
+                tag: v3.0.0-cuda
+              resources:
+                limits:
+                  nvidia.com/gpu: 1

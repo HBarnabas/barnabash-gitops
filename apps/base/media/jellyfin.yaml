@@ -34,6 +34,8 @@ spec:
           value: "1000"
         - name: TZ
           value: Europe/Budapest
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: compute,video,utility
 
     service:
       type: NodePort
@@ -66,5 +68,4 @@ spec:
         memory: 256Mi
       limits:
         memory: 1Gi
-    # Hardware transcoding (VAAPI/QSV) needs /dev/dri + render group -- only on a
-    # GPU-capable node. Enable only after configuring device access.
+        nvidia.com/gpu: 1
