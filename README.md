@@ -40,6 +40,7 @@ remains one reconciliation unit for now.
 | `apps-immich` | Immich and its database |
 | `apps-immich-backup` | Immich backup jobs; depends on `apps-immich` |
 | `apps-kitchenowl` | KitchenOwl |
+| `apps-norish` | Norish recipe manager (trial alongside KitchenOwl) |
 | `apps-media` | Media namespace (kept grouped for now) |
 | `apps-minecraft` | Minecraft |
 | `apps-pi-hole` | Pi-hole |
@@ -229,13 +230,38 @@ No cluster needed to catch structural errors:
 
 ```sh
 kustomize build apps/pc-k3s
-for app in ddns headscale immich immich-backup kitchenowl media pi-hole minecraft sources; do
+for app in ddns headscale immich immich-backup kitchenowl media norish pi-hole minecraft sources; do
   kustomize build "apps/base/$app"
 done
 kustomize build apps/base
 kustomize build infrastructure/controllers/pc-k3s
 kustomize build infrastructure/configs/pc-k3s
 ```
+
+## Norish trial
+
+Norish is available at `http://norish.home.barnabash.com`; KitchenOwl remains
+deployed independently. Norish uses PostgreSQL, Valkey, and Obscura in its own
+namespace, with uploaded recipe media persisted on a PVC. The first account
+created in Norish becomes the server owner.
+
+AI is enabled with Ollama's OpenAI-compatible API and the `qwen3:4b-instruct`
+model. It runs inside the cluster with a persistent model PVC and is reachable
+only through the internal `ollama` Service. After Flux deploys the workload,
+pull the model once:
+
+```sh
+kubectl -n norish exec deploy/ollama -- ollama pull qwen3:4b-instruct
+```
+
+The live NVIDIA device plugin currently advertises four time-sliced GPU
+resources on the `server` node, with two allocated. Ollama requests one, so no
+plugin change is needed. Time-slicing shares GPU execution but does not
+partition VRAM; concurrent Ollama inference, Immich processing, or Jellyfin
+transcoding can still compete for GPU memory. Norish uses
+`http://ollama:11434/v1` for its OpenAI-compatible endpoint. Its Admin → AI
+settings can adjust the model and recipe-enrichment features after first
+sign-in.
 
 ## Moving to per-app reconciliation
 

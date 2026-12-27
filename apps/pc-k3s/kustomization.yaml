@@ -6,6 +6,7 @@ resources:
   - ddns.yaml
   - headscale.yaml
   - kitchenowl.yaml
+  - norish.yaml
   - immich.yaml
   - immich-backup.yaml
   - media.yaml

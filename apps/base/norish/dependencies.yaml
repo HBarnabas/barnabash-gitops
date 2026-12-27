@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: norish-valkey
+spec:
+  selector:
+    app: norish-valkey
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: norish-valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: norish-valkey
+  template:
+    metadata:
+      labels:
+        app: norish-valkey
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: valkey
+          image: valkey/valkey:9
+          args:
+            - --appendonly
+            - "yes"
+          ports:
+            - name: valkey
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command:
+                - valkey-cli
+                - ping
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: norish-valkey
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: norish-obscura
+spec:
+  selector:
+    app: norish-obscura
+  ports:
+    - name: cdp
+      port: 9222
+      targetPort: cdp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: norish-obscura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: norish-obscura
+  template:
+    metadata:
+      labels:
+        app: norish-obscura
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: obscura
+          image: norishapp/obscura:0.2.7-norish.1
+          env:
+            - name: OBSCURA_CDP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: norish
+                  key: OBSCURA_CDP_TOKEN
+          ports:
+            - name: cdp
+              containerPort: 9222
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
