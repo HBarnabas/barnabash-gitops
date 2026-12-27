@@ -9,7 +9,6 @@ resources:
   - immich
   - immich-backup
   - headscale
-  - kitchenowl
   - norish
   - pi-hole
   # - monitoring

@@ -39,8 +39,7 @@ remains one reconciliation unit for now.
 | `apps-headscale` | Headscale |
 | `apps-immich` | Immich and its database |
 | `apps-immich-backup` | Immich backup jobs; depends on `apps-immich` |
-| `apps-kitchenowl` | KitchenOwl |
-| `apps-norish` | Norish recipe manager (trial alongside KitchenOwl) |
+| `apps-norish` | Norish recipe manager |
 | `apps-media` | Media namespace (kept grouped for now) |
 | `apps-minecraft` | Minecraft |
 | `apps-pi-hole` | Pi-hole |
@@ -230,7 +229,7 @@ No cluster needed to catch structural errors:
 
 ```sh
 kustomize build apps/pc-k3s
-for app in ddns headscale immich immich-backup kitchenowl media norish pi-hole minecraft sources; do
+for app in ddns headscale immich immich-backup media norish pi-hole minecraft sources; do
   kustomize build "apps/base/$app"
 done
 kustomize build apps/base
@@ -240,8 +239,8 @@ kustomize build infrastructure/configs/pc-k3s
 
 ## Norish trial
 
-Norish is available at `http://norish.home.barnabash.com`; KitchenOwl remains
-deployed independently. Norish uses PostgreSQL, Valkey, and Obscura in its own
+Norish is available at `http://norish.home.barnabash.com`. Norish uses
+PostgreSQL, Valkey, and Obscura in its own
 namespace, with uploaded recipe media persisted on a PVC. The first account
 created in Norish becomes the server owner.
 

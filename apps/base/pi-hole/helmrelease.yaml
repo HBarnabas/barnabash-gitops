@@ -40,7 +40,6 @@ spec:
         - address=/sonarr.home.barnabash.com/192.168.0.247
         - address=/radarr.home.barnabash.com/192.168.0.247
         - address=/immich.home.barnabash.com/192.168.0.247
-        - address=/kitchenowl.home.barnabash.com/192.168.0.247
         - address=/norish.home.barnabash.com/192.168.0.247
         - address=/grafana.home.barnabash.com/192.168.0.247
 
