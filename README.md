@@ -40,6 +40,7 @@ remains one reconciliation unit for now.
 | `apps-immich` | Immich and its database |
 | `apps-immich-backup` | Immich backup jobs; depends on `apps-immich` |
 | `apps-norish` | Norish recipe manager |
+| `apps-ezbookkeeping` | ezBookkeeping personal finance manager |
 | `apps-media` | Media namespace (kept grouped for now) |
 | `apps-minecraft` | Minecraft |
 | `apps-pi-hole` | Pi-hole |
@@ -229,7 +230,7 @@ No cluster needed to catch structural errors:
 
 ```sh
 kustomize build apps/pc-k3s
-for app in ddns headscale immich immich-backup media norish pi-hole minecraft sources; do
+for app in ddns headscale immich immich-backup media norish ezbookkeeping pi-hole minecraft sources; do
   kustomize build "apps/base/$app"
 done
 kustomize build apps/base

@@ -10,4 +10,5 @@ resources:
   - immich-backup.yaml
   - media.yaml
   - minecraft.yaml
+  - ezbookkeeping.yaml
   - pi-hole.yaml

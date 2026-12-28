@@ -10,5 +10,6 @@ resources:
   - immich-backup
   - headscale
   - norish
+  - ezbookkeeping
   - pi-hole
   # - monitoring

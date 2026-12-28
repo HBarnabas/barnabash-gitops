@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ezbookkeeping-ollama-headless
+spec:
+  clusterIP: None
+  selector:
+    app: ezbookkeeping-ollama
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ezbookkeeping-ollama
+spec:
+  selector:
+    app: ezbookkeeping-ollama
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ezbookkeeping-ollama
+spec:
+  serviceName: ezbookkeeping-ollama-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ezbookkeeping-ollama
+  template:
+    metadata:
+      labels:
+        app: ezbookkeeping-ollama
+    spec:
+      automountServiceAccountToken: false
+      runtimeClassName: nvidia
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.12.7
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              ollama serve &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+              until OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null 2>&1; do
+                kill -0 "$server_pid"
+                sleep 2
+              done
+              OLLAMA_HOST=127.0.0.1:11434 ollama pull qwen3-vl:4b
+              wait "$server_pid"
+          env:
+            - name: OLLAMA_HOST
+              value: 0.0.0.0:11434
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            - name: OLLAMA_KEEP_ALIVE
+              value: 1m
+          ports:
+            - name: http
+              containerPort: 11434
+          startupProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - OLLAMA_HOST=127.0.0.1:11434 ollama show qwen3-vl:4b >/dev/null 2>&1
+            periodSeconds: 15
+            failureThreshold: 4
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 6Gi
+              nvidia.com/gpu: 1
+  volumeClaimTemplates:
+    - metadata:
+        name: models
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
