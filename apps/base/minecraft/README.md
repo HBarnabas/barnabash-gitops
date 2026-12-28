@@ -27,4 +27,5 @@ Bedrock/console players join, then expose UDP 19132.
 
 ## Tuning
 
-The PC cluster uses `memory: 6G` for more players and render distance.
+The Java heap is capped at `3G`, and Kubernetes caps total container memory at
+4Gi. This leaves room for JVM/native memory while keeping the pod within 4Gi.
