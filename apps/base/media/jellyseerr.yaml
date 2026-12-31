@@ -52,7 +52,7 @@ spec:
       main:
         className: traefik
         annotations:
-          cert-manager.io/cluster-issuer: letsencrypt-traefik
+          cert-manager.io/cluster-issuer: letsencrypt-dns01
         hosts:
           - host: jellyseerr.home.barnabash.com
             paths:
